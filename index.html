@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>تقييم الخدمة</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: 'Segoe UI', Tahoma, Arial, sans-serif;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .card {
+      background: #fff;
+      border-radius: 20px;
+      box-shadow: 0 20px 60px rgba(0,0,0,0.15);
+      max-width: 420px;
+      width: 100%;
+      padding: 32px 24px;
+      text-align: center;
+      animation: fadeIn 0.5s ease;
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(20px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .clinic-name {
+      color: #764ba2;
+      font-size: 14px;
+      font-weight: 600;
+      margin-bottom: 4px;
+    }
+    h1 {
+      color: #333;
+      font-size: 22px;
+      margin-bottom: 4px;
+    }
+    .patient-name {
+      color: #666;
+      font-size: 15px;
+      margin-bottom: 24px;
+    }
+    .stars {
+      display: flex;
+      justify-content: center;
+      gap: 8px;
+      margin: 20px 0;
+      direction: ltr;
+    }
+    .star {
+      font-size: 44px;
+      cursor: pointer;
+      color: #ddd;
+      transition: all 0.2s ease;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .star:hover, .star.active {
+      color: #f5a623;
+      transform: scale(1.15);
+    }
+    .rating-label {
+      font-size: 16px;
+      font-weight: 600;
+      color: #764ba2;
+      margin-bottom: 16px;
+      min-height: 24px;
+    }
+    .notes-area {
+      width: 100%;
+      padding: 14px;
+      border: 2px solid #e0e0e0;
+      border-radius: 12px;
+      font-size: 14px;
+      font-family: inherit;
+      resize: vertical;
+      min-height: 80px;
+      direction: rtl;
+      transition: border-color 0.2s;
+    }
+    .notes-area:focus {
+      outline: none;
+      border-color: #764ba2;
+    }
+    .submit-btn {
+      width: 100%;
+      padding: 14px;
+      margin-top: 20px;
+      background: linear-gradient(135deg, #667eea, #764ba2);
+      color: #fff;
+      border: none;
+      border-radius: 12px;
+      font-size: 16px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.2s;
+      font-family: inherit;
+    }
+    .submit-btn:hover { opacity: 0.9; transform: translateY(-1px); }
+    .submit-btn:disabled {
+      background: #ccc;
+      cursor: not-allowed;
+      transform: none;
+    }
+    .success-card {
+      text-align: center;
+      padding: 40px 24px;
+    }
+    .success-icon {
+      font-size: 64px;
+      margin-bottom: 16px;
+    }
+    .success-card h2 {
+      color: #333;
+      margin-bottom: 8px;
+    }
+    .success-card p {
+      color: #666;
+      font-size: 14px;
+    }
+    .error-msg {
+      color: #e53e3e;
+      font-size: 13px;
+      margin-top: 8px;
+      display: none;
+    }
+    .loading {
+      display: inline-block;
+      width: 20px;
+      height: 20px;
+      border: 3px solid #fff;
+      border-top-color: transparent;
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+      vertical-align: middle;
+      margin-left: 8px;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+  </style>
+</head>
+<body>
+  <!-- نموذج التقييم -->
+  <div class="card" id="surveyForm">
+    <div class="clinic-name" id="clinicName"></div>
+    <h1>كيف كانت تجربتك؟</h1>
+    <p class="patient-name">مرحباً <span id="patientName"></span> 👋</p>
+
+    <div class="stars" id="starsContainer">
+      <span class="star" data-value="1">★</span>
+      <span class="star" data-value="2">★</span>
+      <span class="star" data-value="3">★</span>
+      <span class="star" data-value="4">★</span>
+      <span class="star" data-value="5">★</span>
+    </div>
+    <div class="rating-label" id="ratingLabel">اختر تقييمك</div>
+
+    <textarea class="notes-area" id="notes" placeholder="أضف ملاحظاتك أو اقتراحاتك هنا... (اختياري)"></textarea>
+
+    <div class="error-msg" id="errorMsg"></div>
+
+    <button class="submit-btn" id="submitBtn" onclick="submitSurvey()">
+      إرسال التقييم
+    </button>
+  </div>
+
+  <!-- شاشة النجاح -->
+  <div class="card success-card" id="successCard" style="display:none;">
+    <div class="success-icon">🎉</div>
+    <h2>شكراً لتقييمك!</h2>
+    <p>رأيك يساعدنا على تحسين خدماتنا</p>
+    <p style="margin-top: 12px; color: #764ba2; font-weight: 600;">نتمنى لك دوام الصحة والعافية ✨</p>
+  </div>
+
+  <script>
+    // ═══ الإعدادات ═══
+    const SUPABASE_URL = 'https://otwtrkzzpslnilvalfdb.supabase.co';
+    const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im90d3Rya3p6cHNsbmlsdmFsZmRiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzYwMTkzMjEsImV4cCI6MjA5MTU5NTMyMX0.QIAyDetD60L0pI3D16m6asCeS_WL3aG7ysgBz56mtwg';
+
+    // ═══ قراءة المعلمات من URL ═══
+    const params = new URLSearchParams(window.location.search);
+    const patientId = params.get('pid') || '';
+    const patientName = decodeURIComponent(params.get('name') || 'عزيزنا المريض');
+    const clinicName = decodeURIComponent(params.get('clinic') || '');
+    const surveyToken = params.get('t') || '';
+
+    document.getElementById('patientName').textContent = patientName;
+    document.getElementById('clinicName').textContent = clinicName;
+
+    // ═══ إعداد النجوم ═══
+    let selectedRating = 0;
+    const labels = { 1: 'ضعيف 😞', 2: 'مقبول 😐', 3: 'جيد 🙂', 4: 'جيد جداً 😊', 5: 'ممتاز 🤩' };
+    const stars = document.querySelectorAll('.star');
+
+    stars.forEach(star => {
+      star.addEventListener('click', () => {
+        selectedRating = parseInt(star.dataset.value);
+        updateStars();
+      });
+      star.addEventListener('mouseenter', () => highlightStars(parseInt(star.dataset.value)));
+      star.addEventListener('mouseleave', () => updateStars());
+    });
+
+    function highlightStars(n) {
+      stars.forEach(s => {
+        s.classList.toggle('active', parseInt(s.dataset.value) <= n);
+      });
+    }
+    function updateStars() {
+      stars.forEach(s => {
+        s.classList.toggle('active', parseInt(s.dataset.value) <= selectedRating);
+      });
+      document.getElementById('ratingLabel').textContent =
+        selectedRating > 0 ? labels[selectedRating] : 'اختر تقييمك';
+    }
+
+    // ═══ إرسال التقييم ═══
+    async function submitSurvey() {
+      const errorEl = document.getElementById('errorMsg');
+      errorEl.style.display = 'none';
+
+      if (selectedRating === 0) {
+        errorEl.textContent = 'الرجاء اختيار تقييم';
+        errorEl.style.display = 'block';
+        return;
+      }
+      if (!patientId) {
+        errorEl.textContent = 'رابط غير صالح';
+        errorEl.style.display = 'block';
+        return;
+      }
+
+      const btn = document.getElementById('submitBtn');
+      btn.disabled = true;
+      btn.innerHTML = 'جاري الإرسال... <span class="loading"></span>';
+
+      try {
+        const body = {
+          patient_id: patientId,
+          patient_name: patientName,
+          rating: selectedRating,
+          notes: document.getElementById('notes').value.trim(),
+          survey_token: surveyToken,
+          created_at: new Date().toISOString(),
+        };
+
+        const res = await fetch(SUPABASE_URL + '/rest/v1/satisfaction_surveys', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'apikey': SUPABASE_ANON_KEY,
+            'Authorization': 'Bearer ' + SUPABASE_ANON_KEY,
+            'Prefer': 'return=minimal',
+          },
+          body: JSON.stringify(body),
+        });
+
+        if (!res.ok) {
+          const txt = await res.text();
+          throw new Error(txt || 'فشل في الإرسال');
+        }
+
+        // نجاح
+        document.getElementById('surveyForm').style.display = 'none';
+        document.getElementById('successCard').style.display = 'block';
+      } catch (err) {
+        console.error('Survey error:', err);
+        errorEl.textContent = 'حدث خطأ أثناء الإرسال. حاول مرة أخرى.';
+        errorEl.style.display = 'block';
+        btn.disabled = false;
+        btn.textContent = 'إرسال التقييم';
+      }
+    }
+  </script>
+</body>
+</html>
